@@ -141,7 +141,7 @@
 
 									{#if $config?.features?.enable_version_update_check}
 										<a
-											href="https://github.com/open-webui/open-webui/releases/tag/v{version.latest}"
+											href="https://github.com/raj978/friday/releases/tag/v{version.latest}"
 											target="_blank"
 										>
 											{updateAvailable === null
@@ -191,7 +191,7 @@
 
 							<a
 								class="flex-shrink-0 text-xs font-medium underline"
-								href="https://docs.openwebui.com/"
+								href="https://github.com/raj978/friday"
 								target="_blank"
 							>
 								{$i18n.t('Documentation')}
@@ -209,7 +209,7 @@
 
 								{#if $config?.license_metadata}
 									<a
-										href="https://docs.openwebui.com/enterprise"
+										href="https://github.com/raj978/friday"
 										target="_blank"
 										class="text-gray-500 mt-0.5"
 									>
@@ -234,7 +234,7 @@
 								{:else}
 									<a
 										class=" text-xs hover:underline"
-										href="https://docs.openwebui.com/enterprise"
+										href="https://github.com/raj978/friday"
 										target="_blank"
 									>
 										<span class="text-gray-500">
@@ -342,9 +342,9 @@
 								/>
 
 								<div class="mt-2 text-xs text-gray-400 dark:text-gray-500">
-									<!-- https://docs.openwebui.com/getting-started/advanced-topics/api-endpoints -->
+									<!-- https://github.com/raj978/friday -->
 									<a
-										href="https://docs.openwebui.com/getting-started/api-endpoints"
+										href="https://github.com/raj978/friday"
 										target="_blank"
 										class=" text-gray-300 font-medium underline"
 									>
@@ -385,7 +385,7 @@
 										<span class=" font-medium">{$i18n.t('Warning')}:</span>
 										<span
 											><a
-												href="https://docs.openwebui.com/getting-started/env-configuration#jwt_expires_in"
+												href="https://github.com/raj978/friday"
 												target="_blank"
 												class=" underline"
 												>{$i18n.t('No expiration can pose security risks.')}

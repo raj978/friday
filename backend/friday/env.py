@@ -535,6 +535,10 @@ else:
     except Exception:
         MODELS_CACHE_TTL = 1
 
+# Validate OpenAI model access (filters out models not enabled for your API key)
+# Warning: This makes API calls for each model and may be slow/expensive
+VALIDATE_OPENAI_MODEL_ACCESS = os.environ.get("VALIDATE_OPENAI_MODEL_ACCESS", "True").lower() == "true"
+
 
 ####################################
 # CHAT

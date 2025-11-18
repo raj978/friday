@@ -32,6 +32,7 @@ from friday.env import (
     AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST,
     ENABLE_FORWARD_USER_INFO_HEADERS,
     BYPASS_MODEL_ACCESS_CONTROL,
+    VALIDATE_OPENAI_MODEL_ACCESS,
 )
 from friday.models.users import UserModel
 
@@ -88,6 +89,61 @@ async def send_get_request(url, key=None, user: UserModel = None):
         # Handle connection error here
         log.error(f"Connection error: {e}")
         return None
+
+
+async def validate_model_access(url, key, model_id, user: UserModel = None):
+    """
+    Validate if a model is accessible with the given API key by making a minimal test request.
+    Returns True if accessible, False otherwise.
+    """
+    timeout = aiohttp.ClientTimeout(total=5)  # Short timeout for validation
+    try:
+        async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
+            # Make a minimal chat completion request to test model access
+            test_payload = {
+                "model": model_id,
+                "messages": [{"role": "user", "content": "test"}],
+                "max_tokens": 1,
+                "stream": False
+            }
+
+            async with session.post(
+                f"{url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                    **(
+                        {
+                            "X-OpenWebUI-User-Name": quote(user.name, safe=" "),
+                            "X-OpenWebUI-User-Id": user.id,
+                            "X-OpenWebUI-User-Email": user.email,
+                            "X-OpenWebUI-User-Role": user.role,
+                        }
+                        if ENABLE_FORWARD_USER_INFO_HEADERS and user
+                        else {}
+                    ),
+                },
+                json=test_payload,
+                ssl=AIOHTTP_CLIENT_SESSION_SSL,
+            ) as response:
+                # Model is accessible if we get 200 or any success response
+                # 404 means model not found/not accessible
+                # 401/403 means authentication/permission issues
+                if response.status == 404:
+                    log.debug(f"Model {model_id} not accessible (404)")
+                    return False
+                elif response.status in [200, 400]:  # 400 might be bad request but model exists
+                    return True
+                else:
+                    # For other errors, assume model might be accessible (don't filter out)
+                    log.debug(f"Model {model_id} validation returned status {response.status}")
+                    return True
+    except asyncio.TimeoutError:
+        log.debug(f"Timeout validating model {model_id}, assuming accessible")
+        return True  # On timeout, don't filter out
+    except Exception as e:
+        log.debug(f"Error validating model {model_id}: {e}, assuming accessible")
+        return True  # On error, don't filter out
 
 
 async def cleanup_response(
@@ -428,9 +484,11 @@ async def get_all_models_responses(request: Request, user: UserModel) -> list:
 
     responses = await asyncio.gather(*request_tasks)
 
+    # Validate model access for OpenAI API endpoints
     for idx, response in enumerate(responses):
         if response:
             url = request.app.state.config.OPENAI_API_BASE_URLS[idx]
+            key = request.app.state.config.OPENAI_API_KEYS[idx]
             api_config = request.app.state.config.OPENAI_API_CONFIGS.get(
                 str(idx),
                 request.app.state.config.OPENAI_API_CONFIGS.get(
@@ -448,6 +506,36 @@ async def get_all_models_responses(request: Request, user: UserModel) -> list:
             if not isinstance(model_list, list):
                 # Catch non-list responses
                 model_list = []
+
+            # Filter models by accessibility for OpenAI API
+            if VALIDATE_OPENAI_MODEL_ACCESS and "api.openai.com" in url and len(model_list) > 0:
+                log.info(f"Validating {len(model_list)} OpenAI models for accessibility...")
+
+                # Create validation tasks for all models
+                validation_tasks = [
+                    validate_model_access(url, key, model.get("id", model.get("name", "")), user)
+                    for model in model_list
+                ]
+
+                # Run all validations in parallel
+                validation_results = await asyncio.gather(*validation_tasks)
+
+                # Filter models based on validation results
+                original_count = len(model_list)
+                model_list = [
+                    model for model, is_accessible in zip(model_list, validation_results)
+                    if is_accessible
+                ]
+
+                filtered_count = original_count - len(model_list)
+                if filtered_count > 0:
+                    log.info(f"Filtered out {filtered_count} inaccessible models from OpenAI")
+
+                # Update the response with filtered models
+                if isinstance(response, dict) and "data" in response:
+                    response["data"] = model_list
+                elif isinstance(response, list):
+                    responses[idx] = model_list
 
             for model in model_list:
                 # Remove name key if its value is None #16689
